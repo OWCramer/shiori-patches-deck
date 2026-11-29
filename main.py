@@ -95,6 +95,16 @@ class Plugin:
         out.sort(key=lambda g: g["name"].lower())
         return {"games": out, "listedGames": len(index)}
 
+    async def summary(self, appid: int) -> dict:
+        """What the library's game page row shows: the list's count (from the cached index;
+        no download unless it's stale), how many are installed, and any install under way."""
+        index = await asyncio.to_thread(self.list.index)
+        game = await asyncio.to_thread(steam.find_game, appid)
+        records = await asyncio.to_thread(installer.Record.load, game) if game else installer.Record()
+        job = self.jobs.get(appid)
+        return {"patches": (index.get(appid) or {}).get("patches", 0), "installed": len(records.patches),
+                "installedGame": game is not None, "job": job.json() if job else None}
+
     async def game(self, appid: int, force: bool = False) -> dict:
         game = await asyncio.to_thread(steam.find_game, appid)
         listed = await asyncio.to_thread(self.list.game, appid, force)

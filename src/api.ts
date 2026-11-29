@@ -90,6 +90,14 @@ export interface GameDetail {
 type Result = { ok: true } | { ok: false; error: string };
 
 export const listGames = callable<[force?: boolean], { games: ListedGame[]; listedGames: number }>("list_games");
+export interface Summary {
+  patches: number;
+  installed: number;
+  installedGame: boolean;
+  job: Job | null;
+}
+
+export const getSummary = callable<[appid: number], Summary>("summary");
 export const getGame = callable<[appid: number, force?: boolean], GameDetail>("game");
 export const installPatch = callable<[appid: number, patchId: string, localPath?: string | null], Result>("install");
 export const cancelJob = callable<[appid: number], boolean>("cancel");

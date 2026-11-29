@@ -9,6 +9,7 @@ import { FaPuzzlePiece } from "react-icons/fa";
 
 import { ListedGame, listGames } from "./api";
 import { GamePage } from "./GamePage";
+import { patchLibraryPage } from "./LibraryPatch";
 
 const ROUTE = "/shiori-patches/:appid";
 
@@ -71,6 +72,7 @@ const Panel: FC = () => {
 
 export default definePlugin(() => {
   routerHook.addRoute(ROUTE, GamePage, { exact: true });
+  const unpatchLibrary = patchLibraryPage();
   return {
     name: "Shiori Patches",
     titleView: <div className={staticClasses.Title}>Shiori Patches</div>,
@@ -78,6 +80,7 @@ export default definePlugin(() => {
     icon: <FaPuzzlePiece />,
     onDismount() {
       routerHook.removeRoute(ROUTE);
+      unpatchLibrary();
     },
   };
 });
