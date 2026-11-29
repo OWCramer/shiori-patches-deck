@@ -74,16 +74,12 @@ const PatchesButton: FC<{ appid: number }> = ({ appid }) => {
   const dot = summary.job ? "#ffc82c" : summary.installed > 0 ? "#59bf40" : null;
 
   return (
-    <Focusable
-      className={playClasses().menuButton}
-      style={{
-        position: "relative", display: "flex", alignItems: "center", justifyContent: "center",
-        width: "48px", height: "48px", boxSizing: "border-box", marginLeft: "10px",
-      }}
-      onActivate={open}
-      onClick={open}
-    >
-      <FaPuzzlePiece size={22} />
+    // Steam's MenuButton class gives the size, spacing and focus colours; no Decky focus ring,
+    // which Steam's own buttons don't have.
+    <Focusable className={playClasses().menuButton} noFocusRing onActivate={open} onClick={open}>
+      {/* Steam's focus style changes `color` and leaves `fill` white; follow the colour, as
+          Steam's own icons do, so the icon turns dark on the white focus background. */}
+      <FaPuzzlePiece style={{ fill: "currentColor" }} />
       {dot && <div style={{ position: "absolute", top: "6px", right: "6px", width: "8px", height: "8px", borderRadius: "50%", background: dot }} />}
     </Focusable>
   );
