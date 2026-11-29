@@ -1,9 +1,8 @@
 # Shiori Patches for Steam Deck.
 #   make            build the frontend
 #   make test       backend tests (any machine with Python 3 and OpenSSL)
-#   make zip        out/Shiori Patches.zip, the layout Decky's "Install from ZIP" takes
+#   make zip        out/shiori-patches.zip, the layout Decky's "Install from ZIP/URL" takes
 #   make deploy     copy to the Deck over SSH and restart Decky (DECK=deck@steamdeck.local)
-NAME   := Shiori Patches
 FOLDER := shiori-patches
 DECK   ?= deck@steamdeck.local
 FILES  := dist main.py plugin.json package.json py_modules LICENSE README.md
@@ -22,7 +21,7 @@ zip: all
 	[ -d bin ] && cp -R bin "out/$(FOLDER)/" || true
 	find out -name __pycache__ -prune -exec rm -rf {} +
 	find out -name '*.map' -delete
-	cd out && zip -qr "$(NAME).zip" "$(FOLDER)"
+	cd out && zip -qr "$(FOLDER).zip" "$(FOLDER)"
 
 deploy: zip
 	ssh $(DECK) 'mkdir -p ~/shiori-patches-staging'

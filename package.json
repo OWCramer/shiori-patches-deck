@@ -10,6 +10,7 @@
     "test": "python3 -m unittest discover tests"
   },
   "license": "MPL-2.0",
+  "packageManager": "pnpm@11.13.0",
   "devDependencies": {
     "@decky/rollup": "^1.0.2",
     "@decky/ui": "^4.16.5",
