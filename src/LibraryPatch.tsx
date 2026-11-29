@@ -67,7 +67,8 @@ const PatchesButton: FC<{ appid: number }> = ({ appid }) => {
     else setSummary((s) => (s ? { ...s, job } : s));
   }, [load]));
 
-  if (!summary || !summary.installedGame || (summary.patches === 0 && summary.installed === 0)) return null;
+  // Shown for uninstalled games too, so their patches can be looked over before installing.
+  if (!summary || (summary.patches === 0 && summary.installed === 0)) return null;
 
   const open = () => Navigation.Navigate(`/shiori-patches/${appid}`);
   // A green dot when a patch is installed, amber while one installs.

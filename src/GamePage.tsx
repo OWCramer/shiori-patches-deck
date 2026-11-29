@@ -142,7 +142,7 @@ export const GamePage: FC = () => {
   return (
     <div style={{ marginTop: "40px", height: "calc(100% - 40px)", overflowY: "scroll", padding: "0 2.8vw 24px" }}>
       <h2 style={{ marginBottom: "4px" }}>{game?.name ?? detail.title ?? `App ${appid}`}</h2>
-      {!game && <div>Not installed.</div>}
+      {!game && <div style={{ opacity: 0.7 }}>Install the game to install its patches.</div>}
       {game && !game.fullyInstalled && <div>Steam is updating this game.</div>}
 
       {detail.installed.length > 0 && (
