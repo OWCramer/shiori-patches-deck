@@ -110,7 +110,8 @@ class Plugin:
         listed = await asyncio.to_thread(self.list.game, appid, force)
         patches = []
         for patch in (listed or {}).get("patches", []):
-            patches.append({**patch, "downloadable": patchlist.is_downloadable(patch),
+            files = [{**f, "host": patchlist.link_host(f.get("host", ""), f.get("url", ""))} for f in patch.get("files") or []]
+            patches.append({**patch, "files": files, "downloadable": patchlist.is_downloadable(patch),
                             "fingerprint": patchlist.fingerprint(patch), "totalSize": patchlist.total_size(patch)})
         job = self.jobs.get(appid)
         return {

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import urllib.parse
 from pathlib import Path
@@ -99,8 +100,27 @@ def dropbox_file(url: str) -> str | None:
     return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query)))
 
 
+FILE_EXTENSIONS = (".zip", ".7z", ".rar", ".exe", ".rpa", ".xp3", ".001")
+
+
 def link_host(host: str, url: str) -> str:
-    if host == "page" and dropbox_file(url):
+    """The host a link downloads through. The list marks some file links as pages (VNDB's
+    links mostly come in that way); those that are plainly files are downloaded instead of
+    opened in the browser: Dropbox shares, MEGA and Google Drive files, WeTransfer
+    transfers, and links straight to an archive."""
+    if host != "page":
+        return host
+    parts = urllib.parse.urlsplit(url)
+    domain = (parts.hostname or "").lower()
+    if dropbox_file(url):
+        return "direct"
+    if re.search(r"mega\.(?:co\.)?nz/(?:file/[\w-]+#|#![\w-]+!)", url):
+        return "mega"
+    if domain == "drive.google.com" and re.search(r"/file/d/[\w-]+", parts.path):
+        return "gdrive"
+    if domain in ("wetransfer.com", "we.tl") or domain.endswith(".wetransfer.com"):
+        return "wetransfer"
+    if parts.path.lower().endswith(FILE_EXTENSIONS):
         return "direct"
     return host
 

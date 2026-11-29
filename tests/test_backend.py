@@ -92,6 +92,17 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(patchlist.link_host("page", "https://www.dropbox.com/scl/fi/x/f.zip?rlkey=1"), "direct")
         self.assertIsNone(patchlist.dropbox_file("https://example.com/s/x"))
 
+    def test_file_links_marked_as_pages(self):
+        h = patchlist.link_host
+        self.assertEqual(h("page", "https://files.catbox.moe/y5sz60.rar"), "direct")
+        self.assertEqual(h("page", "https://mega.nz/file/Kd12yALI#8kzLhW-_PkmVzojeCRgYmWMFVZFUMNSjNSYsgXgmIXg"), "mega")
+        self.assertEqual(h("page", "https://drive.google.com/file/d/AbC/view"), "gdrive")
+        self.assertEqual(h("page", "https://vndb.org/r96455"), "page")
+        self.assertEqual(h("page", "https://mega.nz/folder/abc#def"), "page")  # Folders aren't files.
+        self.assertEqual(h("page", "https://drive.google.com/open?id=x"), "page")  # Could be a folder.
+        self.assertEqual(h("store", "https://shop.example/a.zip"), "store")
+        self.assertTrue(patchlist.is_downloadable({"files": [{"host": "page", "url": "https://files.catbox.moe/y5sz60.rar"}]}))
+
     def test_hosts(self):
         self.assertEqual(download.Downloader.drive_file_id("https://drive.google.com/file/d/AbC-1_2/view"), "AbC-1_2")
         self.assertEqual(download.Downloader.mega_link("https://mega.nz/file/ID1#KEY-x"), ("ID1", "KEY-x"))
