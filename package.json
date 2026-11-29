@@ -1,6 +1,6 @@
 {
   "name": "shiori-patches-deck",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Install patches from the Shiori patch list into your Steam Deck games.",
   "type": "module",
   "scripts": {

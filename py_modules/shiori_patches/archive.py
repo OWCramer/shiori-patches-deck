@@ -123,10 +123,12 @@ def extract(source: Path, staging: Path, name: str, bundled_bin: Path | None = N
         command = tool + ["-x", "-f", str(source), "-C", str(staging)]
     else:
         command = tool + ["x", "-y", "-bso0", "-bsp0", f"-o{staging}", str(source)]
-    run = subprocess.run(command, capture_output=True, text=True)
+    # No stdin: an encrypted archive fails instead of waiting for a password.
+    run = subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL)
     if run.returncode != 0:
-        message = (run.stderr or run.stdout).strip().splitlines()
-        raise ArchiveError(f"Couldn't unpack {name}: {message[-1] if message else run.returncode}")
+        lines = [l.strip() for l in (run.stderr + "\n" + run.stdout).splitlines() if l.strip()]
+        detail = next((l for l in lines if "ERROR" in l.upper() or "wrong password" in l.lower()), lines[-1] if lines else str(run.returncode))
+        raise ArchiveError(f"Couldn't unpack {name} with {os.path.basename(tool[0])}: {detail}")
     written = []
     for path in staging.rglob("*"):
         if path in before:

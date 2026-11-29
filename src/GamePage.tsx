@@ -47,6 +47,18 @@ const Button: FC<{ onClick: () => void; disabled?: boolean; children: ReactNode 
   </DialogButton>
 );
 
+const JobProgress: FC<{ job: Job; onCancel: () => void }> = ({ job, onCancel }) => {
+  const progress = jobProgress(job);
+  return (
+    <div style={{ marginTop: "6px" }}>
+      <ProgressBarWithInfo nProgress={progress.value} indeterminate={progress.value === undefined} sOperationText={progress.text} />
+      <Buttons>
+        <Button onClick={onCancel}>Cancel</Button>
+      </Buttons>
+    </div>
+  );
+};
+
 export const GamePage: FC = () => {
   const { appid: param } = useParams<{ appid: string }>();
   const appid = Number(param);
@@ -83,10 +95,16 @@ export const GamePage: FC = () => {
   const unlisted = detail.installed.filter((p) => !listedIDs.has(p.id));
 
   const install = async (patch: Patch, localPath?: string) => {
+    setJob(localPath
+      ? { phase: "installing", fraction: 0, patchId: patch.id, name: patch.name }
+      : { phase: "downloading", written: 0, total: patch.totalSize ?? 0, part: 1, parts: patch.files.length, patchId: patch.id, name: patch.name });
     const result = await installPatch(appid, patch.id, localPath ?? null);
-    if (!result.ok) toaster.toast({ title: "Couldn't Install Patch", body: result.error });
-    else setJob({ phase: "downloading", written: 0, total: patch.totalSize ?? 0, part: 1, parts: patch.files.length, patchId: patch.id, name: patch.name });
+    if (!result.ok) {
+      setJob(null);
+      toaster.toast({ title: "Couldn't Install Patch", body: result.error });
+    }
   };
+  const cancel = () => cancelJob(appid);
 
   const installFromFile = async (patch: Patch) => {
     try {
@@ -119,7 +137,6 @@ export const GamePage: FC = () => {
     );
   };
 
-  const progress = job ? jobProgress(job) : null;
   const busy = job !== null;
 
   return (
@@ -127,15 +144,6 @@ export const GamePage: FC = () => {
       <h2 style={{ marginBottom: "4px" }}>{game?.name ?? detail.title ?? `App ${appid}`}</h2>
       {!game && <div>Not installed.</div>}
       {game && !game.fullyInstalled && <div>Steam is updating this game.</div>}
-
-      {job && progress && (
-        <PanelSection title={job.name}>
-          <ProgressBarWithInfo nProgress={progress.value} indeterminate={progress.value === undefined} sOperationText={progress.text} />
-          <Buttons>
-            <Button onClick={() => cancelJob(appid)}>Cancel</Button>
-          </Buttons>
-        </PanelSection>
-      )}
 
       {detail.installed.length > 0 && (
         <PanelSection title="Installed">
@@ -147,12 +155,12 @@ export const GamePage: FC = () => {
               bottomSeparator="standard"
               childrenLayout="below"
             >
-              <Buttons>
+              {job?.patchId === p.id ? <JobProgress job={job} onCancel={cancel} /> : <Buttons>
                 {(p.updatedSince || p.replacedFiles > 0) && detail.patches.find((l) => l.id === p.id)?.downloadable && (
                   <Button disabled={busy} onClick={() => install(detail.patches.find((l) => l.id === p.id)!)}>Reinstall</Button>
                 )}
                 <Button disabled={busy} onClick={() => remove(p)}>Remove</Button>
-              </Buttons>
+              </Buttons>}
             </Field>
           ))}
           {unlisted.length > 0 && <div style={{ fontSize: "12px", opacity: 0.6 }}>Some installed patches are no longer listed.</div>}
@@ -168,6 +176,8 @@ export const GamePage: FC = () => {
             installed={installedByID.get(patch.id)}
             branch={game?.branch ?? null}
             canInstall={!!game?.fullyInstalled && !busy}
+            job={job?.patchId === patch.id && !installedByID.has(patch.id) ? job : null}
+            onCancel={cancel}
             onInstall={() => install(patch)}
             onInstallFile={() => installFromFile(patch)}
           />
@@ -194,9 +204,11 @@ const PatchRow: FC<{
   installed?: InstalledPatch;
   branch: string | null;
   canInstall: boolean;
+  job: Job | null;
+  onCancel: () => void;
   onInstall: () => void;
   onInstallFile: () => void;
-}> = ({ patch, installed, branch, canInstall, onInstall, onInstallFile }) => {
+}> = ({ patch, installed, branch, canInstall, job, onCancel, onInstall, onInstallFile }) => {
   const file = patch.files[0];
   const notes: string[] = [];
   if (patch.branch && patch.branch !== branch) notes.push(`Needs the “${patch.branch}” beta`);
@@ -217,7 +229,7 @@ const PatchRow: FC<{
       bottomSeparator="standard"
       childrenLayout="below"
     >
-      <Buttons>
+      {job ? <JobProgress job={job} onCancel={onCancel} /> : <Buttons>
         {patch.downloadable && (!installed || isUpdate) && (
           <Button disabled={!canInstall} onClick={onInstall}>{isUpdate ? "Update" : "Install"}</Button>
         )}
@@ -233,7 +245,7 @@ const PatchRow: FC<{
           <Button disabled={!canInstall} onClick={onInstallFile}>Install from File…</Button>
         )}
         <Button onClick={() => Navigation.NavigateToExternalWeb(patch.source.page)}>Source</Button>
-      </Buttons>
+      </Buttons>}
     </Field>
   );
 };

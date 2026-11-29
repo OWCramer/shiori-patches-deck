@@ -8,6 +8,7 @@ Progress goes to the frontend as `progress` events (appid, state)."""
 
 import asyncio
 import os
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -18,7 +19,21 @@ from shiori_patches import aes, installer, patchlist, steam
 from shiori_patches.download import Cancelled
 
 DATA = Path(decky.DECKY_PLUGIN_RUNTIME_DIR)
-BIN = Path(decky.DECKY_PLUGIN_DIR) / "bin"
+BUNDLED_BIN = Path(decky.DECKY_PLUGIN_DIR) / "bin"
+# Decky's "Install from URL" unpacks the zip without file modes, and the plugin's folder
+# belongs to root, so the bundled 7zz runs from a copy in the plugin's data folder.
+BIN = DATA / "bin"
+
+
+def prepare_bin() -> None:
+    source = BUNDLED_BIN / "7zz"
+    if not source.is_file():
+        return
+    BIN.mkdir(parents=True, exist_ok=True)
+    target = BIN / "7zz"
+    if not target.is_file() or target.stat().st_size != source.stat().st_size:
+        shutil.copyfile(source, target)
+    target.chmod(0o755)
 
 
 class Job:
@@ -44,7 +59,12 @@ class Plugin:
         self.loop = asyncio.get_running_loop()
         self.list = patchlist.PatchList(DATA / "patch-list")
         self.jobs = {}
-        decky.logger.info("Shiori Patches started; libcrypto %s", "found" if aes.available() else "missing")
+        try:
+            prepare_bin()
+        except OSError:
+            decky.logger.exception("Couldn't set up the bundled 7zz")
+        decky.logger.info("Shiori Patches started; libcrypto %s, 7zz %s",
+                          "found" if aes.available() else "missing", "bundled" if (BIN / "7zz").is_file() else "missing")
         await asyncio.to_thread(self.list.index)
 
     async def _unload(self):

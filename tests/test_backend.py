@@ -187,6 +187,25 @@ class InstallTests(unittest.TestCase):
             names = archive.extract(path, tmp / "out", "sjis.zip")
             self.assertEqual(names, ["パッチ.txt"])
 
+    def test_7z_and_split_archives(self):
+        root = Path(__file__).resolve().parent.parent / "bin"
+        tool = archive._tool(root)
+        if not tool or os.path.basename(tool[0]) == "bsdtar":
+            self.skipTest("no 7-Zip")
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "src" / "Data").mkdir(parents=True)
+            (tmp / "src" / "Data" / "a.bin").write_bytes(os.urandom(300_000))
+            subprocess.run(tool + ["a", "-bso0", str(tmp / "one.7z"), "Data"], cwd=tmp / "src", check=True)
+            self.assertEqual(archive.extract(tmp / "one.7z", tmp / "o1", "one.7z", root), ["Data/a.bin"])
+            subprocess.run(tool + ["a", "-bso0", "-v100k", str(tmp / "split.7z"), "Data"], cwd=tmp / "src", check=True)
+            parts = sorted(p.name for p in tmp.glob("split.7z.*"))
+            self.assertGreater(len(parts), 1)
+            self.assertFalse(archive.is_later_part(parts[0]))
+            self.assertTrue(archive.is_later_part(parts[1]))
+            self.assertEqual(archive.extract(tmp / parts[0], tmp / "o2", parts[0], root), ["Data/a.bin"])
+
     def test_hash_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)

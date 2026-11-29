@@ -21,6 +21,16 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - name: Bundle 7-Zip
+        env:
+          SEVENZIP: https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-x64.tar.xz
+          SHA256: 2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e
+        run: |
+          curl -fsSL "$SEVENZIP" -o 7z.tar.xz
+          echo "$SHA256  7z.tar.xz" | sha256sum -c -
+          mkdir -p bin 7z && tar -xJf 7z.tar.xz -C 7z
+          cp 7z/7zzs bin/7zz && chmod +x bin/7zz && cp 7z/License.txt bin/7zz-License.txt
+          bin/7zz | head -2
       - run: make test
       - run: make zip
       - name: Publish
