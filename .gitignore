@@ -1,0 +1,7 @@
+node_modules/
+dist/
+out/
+bin/7zz
+__pycache__/
+*.pyc
+.DS_Store

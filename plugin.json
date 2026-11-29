@@ -1,0 +1,11 @@
+{
+  "name": "Shiori Patches",
+  "author": "OWCramer",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["patches", "visual novels"],
+    "description": "Find and install patches for your visual novels from the Shiori patch list: 18+ restorations, translations and fixes, with one-step removal.",
+    "image": ""
+  }
+}

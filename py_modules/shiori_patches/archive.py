@@ -1,0 +1,141 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at
+# https://mozilla.org/MPL/2.0/.
+
+"""Unpacks patch archives. Zip with the standard library (names in Shift-JIS, common in
+Japanese patches, are read as such); 7z and RAR with a bundled 7zz when there is one, else
+SteamOS's bsdtar (libarchive)."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import stat
+import subprocess
+import zipfile
+from pathlib import Path
+from typing import Callable
+
+ARCHIVE_EXTENSIONS = {"zip", "7z", "rar"}
+
+Progress = Callable[[float], None]
+
+
+class ArchiveError(Exception):
+    pass
+
+
+def extension(name: str) -> str:
+    lower = name.lower()
+    # Split sets: name.7z.001, name.part1.rar, name.zip.001.
+    for ext in ARCHIVE_EXTENSIONS:
+        if f".{ext}." in lower and lower.rsplit(".", 1)[-1].isdigit():
+            return ext
+    return lower.rsplit(".", 1)[-1] if "." in lower else ""
+
+
+def is_archive(name: str) -> bool:
+    return extension(name) in ARCHIVE_EXTENSIONS
+
+
+def is_later_part(name: str) -> bool:
+    """Parts after the first of a split archive, which unpack along with the first."""
+    import re
+
+    lower = name.lower()
+    match = re.search(r"\.part0*(\d+)\.rar$", lower) or re.search(r"\.(?:7z|zip|rar)\.0*(\d+)$", lower)
+    if match:
+        return int(match.group(1)) > 1
+    return bool(re.search(r"\.r\d\d$", lower) or re.search(r"\.z\d\d$", lower))
+
+
+def _inside(path: Path, folder: Path) -> bool:
+    root = os.path.realpath(folder)
+    return os.path.realpath(path).startswith(root.rstrip("/") + "/")
+
+
+def _zip_name(info: zipfile.ZipInfo) -> str:
+    if info.flag_bits & 0x800:
+        return info.filename
+    raw = info.filename.encode("cp437", errors="replace")
+    for encoding in ("utf-8", "cp932"):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return info.filename
+
+
+def _extract_zip(source: Path, staging: Path, progress: Progress | None) -> list[str]:
+    written: list[str] = []
+    try:
+        archive = zipfile.ZipFile(source)
+    except zipfile.BadZipFile as error:
+        raise ArchiveError(f"{source.name} isn't a zip file the plugin can read: {error}")
+    with archive:
+        infos = archive.infolist()
+        total = sum(i.file_size for i in infos) or 1
+        done = 0
+        for info in infos:
+            name = _zip_name(info).replace("\\", "/")
+            if info.is_dir() or stat.S_ISLNK(info.external_attr >> 16):
+                continue
+            target = staging / name
+            if name.startswith("/") or not _inside(target, staging):
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                with archive.open(info) as src, open(target, "wb") as out:
+                    shutil.copyfileobj(src, out, 1 << 20)
+            except RuntimeError as error:  # Encrypted entries.
+                raise ArchiveError(f"{source.name} is password-protected: {error}")
+            written.append(name)
+            done += info.file_size
+            if progress:
+                progress(done / total)
+    return written
+
+
+def _tool(bundled_bin: Path | None) -> list[str] | None:
+    for candidate in ([bundled_bin / "7zz"] if bundled_bin else []):
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return [str(candidate)]
+    for name in ("7zz", "7z", "bsdtar"):
+        path = shutil.which(name)
+        if path:
+            return [path]
+    return None
+
+
+def extract(source: Path, staging: Path, name: str, bundled_bin: Path | None = None,
+            progress: Progress | None = None) -> list[str]:
+    """Unpacks `source` (whose real name is `name`) into `staging`; returns the paths written,
+    relative to it."""
+    staging.mkdir(parents=True, exist_ok=True)
+    ext = extension(name)
+    if ext == "zip" and not name.lower().rsplit(".", 1)[-1].isdigit():
+        return _extract_zip(source, staging, progress)
+    tool = _tool(bundled_bin)
+    if not tool:
+        raise ArchiveError(f"Nothing on this Deck can unpack .{ext} files.")
+    before = {p for p in staging.rglob("*")}
+    if os.path.basename(tool[0]) == "bsdtar":
+        command = tool + ["-x", "-f", str(source), "-C", str(staging)]
+    else:
+        command = tool + ["x", "-y", "-bso0", "-bsp0", f"-o{staging}", str(source)]
+    run = subprocess.run(command, capture_output=True, text=True)
+    if run.returncode != 0:
+        message = (run.stderr or run.stdout).strip().splitlines()
+        raise ArchiveError(f"Couldn't unpack {name}: {message[-1] if message else run.returncode}")
+    written = []
+    for path in staging.rglob("*"):
+        if path in before:
+            continue
+        if path.is_symlink() or not _inside(path, staging):
+            path.unlink(missing_ok=True)
+            continue
+        if path.is_file():
+            written.append(str(path.relative_to(staging)))
+    if progress:
+        progress(1.0)
+    return written
