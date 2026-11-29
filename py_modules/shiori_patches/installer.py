@@ -495,3 +495,34 @@ def _prune(folder: Path) -> None:
 def clean_downloads(game: steam.InstalledGame, patch_id: str) -> None:
     for path in (work_root(game) / ".downloads").glob(f"{game.appid}-{glob.escape(patch_id)}-*.part"):
         path.unlink(missing_ok=True)
+
+
+def forget_uninstalled(root: Path | None = None, busy: set[int] | frozenset = frozenset()) -> list[int]:
+    """Deletes the records and saved originals of games Steam has uninstalled (their app
+    manifest is gone), so a reinstall starts clean. A game Steam moved to another library
+    takes its record along. Libraries that aren't mounted (a microSD card taken out) aren't
+    listed, so their games' backups, which live on the card, are left alone. Returns the
+    app IDs whose patches were forgotten."""
+    root = root or steam.steam_root()
+    forgotten: list[int] = []
+    installed = steam.installed_games(root)
+    for library in steam.libraries(root):
+        work = library / "steamapps" / "shiori-patches"
+        if not work.is_dir():
+            continue
+        for folder in work.iterdir():
+            if not folder.is_dir() or not folder.name.isdigit():
+                continue
+            appid = int(folder.name)
+            if appid in busy or (library / "steamapps" / f"appmanifest_{appid}.acf").is_file():
+                continue
+            moved_to = installed.get(appid)
+            if moved_to and moved_to.library.resolve() != library.resolve() and not game_root(moved_to).exists():
+                game_root(moved_to).parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(folder), str(game_root(moved_to)))
+                continue
+            shutil.rmtree(folder, ignore_errors=True)
+            for part in (work / ".downloads").glob(f"{appid}-*.part"):
+                part.unlink(missing_ok=True)
+            forgotten.append(appid)
+    return forgotten

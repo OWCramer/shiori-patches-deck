@@ -68,6 +68,7 @@ class Plugin:
         decky.logger.info("Shiori Patches started on %s; libcrypto %s, 7zz %s", platform.machine(),
                           "found" if aes.available() else "missing", "bundled" if (BIN / "7zz").is_file() else "missing")
         await asyncio.to_thread(self.list.index)
+        await self._forget_uninstalled()
 
     async def _unload(self):
         for job in list(self.jobs.values()):
@@ -81,6 +82,7 @@ class Plugin:
     async def list_games(self, force: bool = False) -> dict:
         """Installed games, each with how many patches the list has for it."""
         index = await asyncio.to_thread(self.list.index, force)
+        await self._forget_uninstalled()
         games = await asyncio.to_thread(steam.installed_games)
         out = []
         for appid, game in games.items():
@@ -156,6 +158,14 @@ class Plugin:
             await decky.emit("progress", job.appid, {"patchId": job.patch["id"], "phase": "failed", "error": str(error)})
         finally:
             self.jobs.pop(job.appid, None)
+
+    async def _forget_uninstalled(self):
+        try:
+            forgotten = await asyncio.to_thread(installer.forget_uninstalled, None, frozenset(self.jobs))
+            if forgotten:
+                decky.logger.info("Forgot the patches of uninstalled games: %s", forgotten)
+        except OSError:
+            decky.logger.exception("Couldn't clear the patches of uninstalled games")
 
     async def cancel(self, appid: int) -> bool:
         job = self.jobs.get(appid)

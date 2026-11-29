@@ -207,6 +207,26 @@ class InstallTests(unittest.TestCase):
             self.assertTrue(archive.is_later_part(parts[1]))
             self.assertEqual(archive.extract(tmp / parts[0], tmp / "o2", parts[0], root), ["Data/a.bin"])
 
+    def test_uninstalled_game_is_forgotten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            lib = tmp / "lib"
+            game = make_library(lib)
+            src = self._zip(tmp / "p.zip", {"Data/Scenario.xp3": b"patched"})
+            installer.install(self._patch("a"), game, lambda s: None, threading.Event(), None, tmp / "pfx", [src])
+            self.assertEqual(installer.forget_uninstalled(lib), [])
+            self.assertEqual(installer.forget_uninstalled(lib, busy={4242}), [])
+            # Steam uninstalls the game: manifest and folder go.
+            import shutil
+            (lib / "steamapps" / "appmanifest_4242.acf").unlink()
+            shutil.rmtree(game.install_path)
+            self.assertEqual(installer.forget_uninstalled(lib, busy={4242}), [])
+            self.assertEqual(installer.forget_uninstalled(lib), [4242])
+            self.assertFalse(installer.game_root(game).exists())
+            # Reinstalled: starts with no patches.
+            game = make_library(lib)
+            self.assertEqual(installer.installed(game), [])
+
     def test_hash_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
