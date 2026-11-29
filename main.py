@@ -8,6 +8,7 @@ Progress goes to the frontend as `progress` events (appid, state)."""
 
 import asyncio
 import os
+import platform
 import shutil
 import threading
 import time
@@ -26,7 +27,8 @@ BIN = DATA / "bin"
 
 
 def prepare_bin() -> None:
-    source = BUNDLED_BIN / "7zz"
+    """Copies the bundled 7zz for this machine (bin/x86_64 or bin/aarch64) where it can run."""
+    source = BUNDLED_BIN / platform.machine() / "7zz"
     if not source.is_file():
         return
     BIN.mkdir(parents=True, exist_ok=True)
@@ -63,7 +65,7 @@ class Plugin:
             prepare_bin()
         except OSError:
             decky.logger.exception("Couldn't set up the bundled 7zz")
-        decky.logger.info("Shiori Patches started; libcrypto %s, 7zz %s",
+        decky.logger.info("Shiori Patches started on %s; libcrypto %s, 7zz %s", platform.machine(),
                           "found" if aes.available() else "missing", "bundled" if (BIN / "7zz").is_file() else "missing")
         await asyncio.to_thread(self.list.index)
 

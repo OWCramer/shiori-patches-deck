@@ -188,7 +188,8 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(names, ["パッチ.txt"])
 
     def test_7z_and_split_archives(self):
-        root = Path(__file__).resolve().parent.parent / "bin"
+        import platform
+        root = Path(__file__).resolve().parent.parent / "bin" / platform.machine()
         tool = archive._tool(root)
         if not tool or os.path.basename(tool[0]) == "bsdtar":
             self.skipTest("no 7-Zip")

@@ -22,15 +22,19 @@ jobs:
           node-version: 22
           cache: pnpm
       - name: Bundle 7-Zip
-        env:
-          SEVENZIP: https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-x64.tar.xz
-          SHA256: 2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e
+        # Static 7zz for both kinds of handheld: x86_64 (Steam Deck) and aarch64 (ARM
+        # SteamOS builds). Checked against the SHA-256 GitHub publishes for each asset.
         run: |
-          curl -fsSL "$SEVENZIP" -o 7z.tar.xz
-          echo "$SHA256  7z.tar.xz" | sha256sum -c -
-          mkdir -p bin 7z && tar -xJf 7z.tar.xz -C 7z
-          cp 7z/7zzs bin/7zz && chmod +x bin/7zz && cp 7z/License.txt bin/7zz-License.txt
-          bin/7zz | head -2
+          fetch() {
+            curl -fsSL "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-$1.tar.xz" -o "7z-$1.tar.xz"
+            echo "$2  7z-$1.tar.xz" | sha256sum -c -
+            mkdir -p "7z-$1" "bin/$3" && tar -xJf "7z-$1.tar.xz" -C "7z-$1"
+            cp "7z-$1/7zzs" "bin/$3/7zz" && chmod +x "bin/$3/7zz"
+          }
+          fetch x64 2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e x86_64
+          fetch arm64 edcc408aacce77da5223728f2eceb5e9f6dc713b8a9df934ad21e2a7f7560627 aarch64
+          cp 7z-x64/License.txt bin/7zz-License.txt
+          bin/x86_64/7zz i | grep -i -m1 rar
       - run: make test
       - run: make zip
       - name: Publish

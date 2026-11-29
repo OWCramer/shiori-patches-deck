@@ -96,15 +96,31 @@ def _extract_zip(source: Path, staging: Path, progress: Progress | None) -> list
     return written
 
 
-def _tool(bundled_bin: Path | None) -> list[str] | None:
-    for candidate in ([bundled_bin / "7zz"] if bundled_bin else []):
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return [str(candidate)]
+def _tools(bundled_bin: Path | None) -> list[list[str]]:
+    """Every unpacker available, best first: the bundled 7zz, then the system's own (whose
+    7z may be built without RAR, so the next one is tried when one can't open a file)."""
+    found: list[list[str]] = []
+    if bundled_bin and (bundled_bin / "7zz").is_file() and os.access(bundled_bin / "7zz", os.X_OK):
+        found.append([str(bundled_bin / "7zz")])
     for name in ("7zz", "7z", "bsdtar"):
         path = shutil.which(name)
-        if path:
-            return [path]
-    return None
+        if path and [path] not in found:
+            found.append([path])
+    return found
+
+
+def _tool(bundled_bin: Path | None) -> list[str] | None:
+    tools = _tools(bundled_bin)
+    return tools[0] if tools else None
+
+
+def _run_tool(tool: list[str], source: Path, staging: Path) -> subprocess.CompletedProcess:
+    if os.path.basename(tool[0]) == "bsdtar":
+        command = tool + ["-x", "-f", str(source), "-C", str(staging)]
+    else:
+        command = tool + ["x", "-y", "-bso0", "-bsp0", f"-o{staging}", str(source)]
+    # No stdin: an encrypted archive fails instead of waiting for a password.
+    return subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL)
 
 
 def extract(source: Path, staging: Path, name: str, bundled_bin: Path | None = None,
@@ -115,20 +131,25 @@ def extract(source: Path, staging: Path, name: str, bundled_bin: Path | None = N
     ext = extension(name)
     if ext == "zip" and not name.lower().rsplit(".", 1)[-1].isdigit():
         return _extract_zip(source, staging, progress)
-    tool = _tool(bundled_bin)
-    if not tool:
-        raise ArchiveError(f"Nothing on this Deck can unpack .{ext} files.")
+    tools = _tools(bundled_bin)
+    if not tools:
+        raise ArchiveError(f"Nothing on this device can unpack .{ext} files.")
     before = {p for p in staging.rglob("*")}
-    if os.path.basename(tool[0]) == "bsdtar":
-        command = tool + ["-x", "-f", str(source), "-C", str(staging)]
-    else:
-        command = tool + ["x", "-y", "-bso0", "-bsp0", f"-o{staging}", str(source)]
-    # No stdin: an encrypted archive fails instead of waiting for a password.
-    run = subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL)
-    if run.returncode != 0:
+    errors = []
+    for tool in tools:
+        run = _run_tool(tool, source, staging)
+        if run.returncode == 0:
+            break
         lines = [l.strip() for l in (run.stderr + "\n" + run.stdout).splitlines() if l.strip()]
-        detail = next((l for l in lines if "ERROR" in l.upper() or "wrong password" in l.lower()), lines[-1] if lines else str(run.returncode))
-        raise ArchiveError(f"Couldn't unpack {name} with {os.path.basename(tool[0])}: {detail}")
+        detail = next((l for l in lines if "ERROR" in l.upper() or "password" in l.lower()), lines[-1] if lines else str(run.returncode))
+        errors.append(f"{os.path.basename(tool[0])}: {detail}")
+        if "password" in detail.lower():
+            raise ArchiveError(f"{name} is password-protected.")
+        for path in staging.rglob("*"):  # A failed attempt's partial output.
+            if path not in before and path.is_file():
+                path.unlink(missing_ok=True)
+    else:
+        raise ArchiveError(f"Couldn't unpack {name} ({'; '.join(errors)})")
     written = []
     for path in staging.rglob("*"):
         if path in before:
